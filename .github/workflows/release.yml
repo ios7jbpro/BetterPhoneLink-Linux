@@ -1,0 +1,63 @@
+name: Release BetterPhoneLink-Linux APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.3.37). Defaults to versionName in app/build.gradle.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Sync Linux and Docker payload scripts into assets
+        run: |
+          mkdir -p app/src/main/assets/linux/guest app/src/main/assets/docker
+          cp -f openandroiddex-linux/*.sh app/src/main/assets/linux/
+          cp -f openandroiddex-linux/guest/* app/src/main/assets/linux/guest/
+          cp -f openandroiddex-docker/*.sh app/src/main/assets/docker/
+
+      - name: Test and build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk BetterPhoneLink-Linux.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            VER=$(grep -oE 'versionName "[^"]+"' app/build.gradle | head -1 | cut -d'"' -f2)
+            TAG="v${VER}"
+          fi
+
+          echo "Publishing BetterPhoneLink-Linux.apk for tag: $TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" BetterPhoneLink-Linux.apk --clobber
+          else
+            gh release create "$TAG" BetterPhoneLink-Linux.apk \
+              --title "BetterPhoneLink Linux $TAG" \
+              --notes "Standalone Linux-on-Android APK for BetterPhoneLink. Downloaded and installed on demand from the BetterPhoneLink desktop app."
+          fi

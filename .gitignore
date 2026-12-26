@@ -1,0 +1,13 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+openandroiddex-remote/target/
+openandroiddex-remote/web/pkg/
+openandroiddex-remote/web/target/
+.DS_Store
+Thumbs.db
